@@ -3,6 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const { isolatedToolEnvironment } = require('./helpers/tool-environment');
 
 // Mock 模块必须在 require 被测模块之前
 jest.mock('../lib/core/i18n', () => ({
@@ -229,117 +230,63 @@ describe('checkLoginOnly 独立测试', () => {
 //─ findProjectRoot 环境检测───────────────────────
 
 describe('findProjectRoot 环境检测', () => {
-  let originalEnv;
   let originalCwd;
-  const dirsToCleanup = [];
+  let testDir;
 
   beforeEach(() => {
-    originalEnv = { ...process.env };
+    jest.replaceProperty(process, 'env', isolatedToolEnvironment());
     originalCwd = process.cwd();
-    // 清除所有 AI 工具环境变量，确保测试不受当前运行环境影响
-    delete process.env.CLAUDE_CODE;
-    delete process.env.OPENCODE;
-    delete process.env.QODER_IDE;
-    delete process.env.QODER_AGENT;
-    delete process.env.CURSOR_TRACE_ID;
-    delete process.env.AGENT_WORK_ROOT;
-    delete process.env.TERM_PROGRAM;
-    delete process.env.VSCODE_GIT_ASKPASS_NODE;
+    testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'openyida-project-root-'));
+    process.chdir(testDir);
   });
 
   afterEach(() => {
-    process.env = originalEnv;
     process.chdir(originalCwd);
-    // 清理临时目录（必须在 chdir 回原目录之后，否则 Windows 上会 EBUSY）
-    for (const dirPath of dirsToCleanup) {
-      try {
-        fs.rmSync(dirPath, { recursive: true, force: true });
-      } catch (_cleanupError) {
-        // 忽略清理失败
-      }
-    }
-    dirsToCleanup.length = 0;
+    jest.restoreAllMocks();
+    fs.rmSync(testDir, { recursive: true, force: true });
   });
 
   test('Qoder 环境下返回 cwd/project', () => {
     process.env.QODER_IDE = '1';
-    const testDir = path.join(os.tmpdir(), `qoder-test-${Date.now()}`);
     const projectDir = path.join(testDir, 'project');
     fs.mkdirSync(projectDir, { recursive: true });
-    dirsToCleanup.push(testDir);
-    process.chdir(testDir);
-
-    const { findProjectRoot: findRoot } = require('../lib/core/utils');
-    const root = findRoot();
 
     // macOS 上 /var 会被解析为 /private/var,使用 fs.realpathSync 统一比较
-    expect(fs.realpathSync(root)).toBe(fs.realpathSync(projectDir));
-    expect(fs.existsSync(root)).toBe(true);
-
-    // Windows 上需要先切回原目录，否则 testDir 被占用导致 EBUSY
-    process.chdir(originalCwd);
-    fs.rmSync(testDir, { recursive: true, force: true });
+    expect(fs.realpathSync(findProjectRoot())).toBe(fs.realpathSync(projectDir));
   });
 
-  test('悟空环境下返回 AGENT_WORK_ROOT/workspace/project', () => {
-    // AGENT_WORK_ROOT 指向 ~/.real/users/user-{uuid}/，workspace 在其下
-    const agentWorkRoot = path.join(os.tmpdir(), `.real`, `users`, `user-test-${Date.now()}`);
+  test('悟空环境识别带 config.json 的旧版 workspace/project', () => {
+    const agentWorkRoot = path.join(testDir, '.real', 'users', 'user-test');
     process.env.AGENT_WORK_ROOT = agentWorkRoot;
     const wukongProject = path.join(agentWorkRoot, 'workspace', 'project');
 
     fs.mkdirSync(wukongProject, { recursive: true });
-    dirsToCleanup.push(path.join(os.tmpdir(), '.real'));
+    fs.writeFileSync(path.join(wukongProject, 'config.json'), '{}', 'utf8');
 
-    const { findProjectRoot: findRoot } = require('../lib/core/utils');
-    const root = findRoot();
-
-    expect(root).toBe(wukongProject);
+    expect(findProjectRoot()).toBe(wukongProject);
   });
 
-  test('未检测到环境时返回 cwd', () => {
-    delete process.env.QODER_IDE;
-    delete process.env.CLAUDE_CODE;
-    delete process.env.AGENT_WORK_ROOT;
-    delete process.env.OPENCODE;
-    delete process.env.CURSOR_TRACE_ID;
-    delete process.env.TERM_PROGRAM;
+  test('没有工具环境且没有项目配置时返回 cwd', () => {
+    expect(findProjectRoot()).toBe(process.cwd());
+  });
 
-    // 屏蔽 Aone Copilot 兜底检测（避免本机 ~/.aone_copilot 目录干扰）
-    const originalExistsSync = fs.existsSync;
-    fs.existsSync = (p) => {
-      if (p.includes('.aone_copilot')) {return false;}
-      return originalExistsSync(p);
-    };
-
-    const { findProjectRoot: findRoot } = require('../lib/core/utils');
-    const root = findRoot();
-
-    fs.existsSync = originalExistsSync;
-
-    expect(root).toBe(originalCwd);
+  test('没有工具环境时可通过 config.json 识别 cwd/project', () => {
+    const projectDir = path.join(process.cwd(), 'project');
+    fs.mkdirSync(projectDir);
+    fs.writeFileSync(path.join(projectDir, 'config.json'), '{}', 'utf8');
+    expect(findProjectRoot()).toBe(projectDir);
   });
 });
 
 //─ detectActiveTool───────────────────────────────
 
 describe('detectActiveTool', () => {
-  let originalEnv;
-
   beforeEach(() => {
-    originalEnv = { ...process.env };
-    // 清除所有 AI 工具环境变量，确保测试不受当前运行环境影响
-    delete process.env.CLAUDE_CODE;
-    delete process.env.OPENCODE;
-    delete process.env.QODER_IDE;
-    delete process.env.QODER_AGENT;
-    delete process.env.CURSOR_TRACE_ID;
-    delete process.env.AGENT_WORK_ROOT;
-    delete process.env.TERM_PROGRAM;
-    delete process.env.VSCODE_GIT_ASKPASS_NODE;
+    jest.replaceProperty(process, 'env', isolatedToolEnvironment());
   });
 
   afterEach(() => {
-    process.env = originalEnv;
+    jest.restoreAllMocks();
   });
 
   test('Qoder 环境识别', () => {
@@ -374,27 +321,7 @@ describe('detectActiveTool', () => {
   });
 
   test('无任何环境标识时返回 null', () => {
-    delete process.env.QODER_IDE;
-    delete process.env.CLAUDE_CODE;
-    delete process.env.AGENT_WORK_ROOT;
-    delete process.env.OPENCODE;
-    delete process.env.CURSOR_TRACE_ID;
-    delete process.env.TERM_PROGRAM;
-
-    // 屏蔽 Aone Copilot 兜底检测（避免本机 ~/.aone_copilot 目录干扰）
-    const originalExistsSync = fs.existsSync;
-    fs.existsSync = (p) => {
-      if (p.includes('.aone_copilot')) {return false;}
-      return originalExistsSync(p);
-    };
-
-    const { detectActiveTool: detectTool } = require('../lib/core/utils');
-
-    const tool = detectTool();
-
-    fs.existsSync = originalExistsSync;
-
-    expect(tool).toBeNull();
+    expect(detectActiveTool()).toBeNull();
   });
 
   test('OpenCode 环境识别', () => {

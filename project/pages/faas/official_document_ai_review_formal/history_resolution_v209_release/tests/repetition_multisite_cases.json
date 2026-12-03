@@ -1,0 +1,84 @@
+{
+  "cases": [
+    {
+      "id": "qs2105_three_commissions",
+      "documentNo": "2026-虹新-QS-2105",
+      "origin": "confirmed_business_expression",
+      "kind": "body",
+      "text": "原协议为固定佣金金额，因市场行情多变，导致无法按照固定佣金金额执行，现调整为特定比例，具体佣金金额双方通过邮件确定后执行，新订单将严格执行《盈利能力预测分析管理办法》，若超过该比例范围，将会按照管理办法逐单请示说明。",
+      "expectedOccurrences": [
+        {"token": "金金", "decision": "valid"},
+        {"token": "金金", "decision": "valid"},
+        {"token": "金金", "decision": "valid"}
+      ]
+    },
+    {
+      "id": "multisite_different_boundaries",
+      "origin": "synthetic_context_variation",
+      "kind": "body",
+      "text": "事项经经理层讨论后，由工程技术部部长确认总装装配安排，并与一供供方核对计划。",
+      "expectedOccurrences": [
+        {"token": "经经", "decision": "valid"},
+        {"token": "部部", "decision": "valid"},
+        {"token": "装装", "decision": "valid"},
+        {"token": "供供", "decision": "valid"}
+      ]
+    },
+    {
+      "id": "multisite_normal_and_accidental_commission",
+      "origin": "synthetic_minimal_pair",
+      "kind": "body",
+      "text": "原协议为固定佣金金额，新协议中的佣金金金额已经结结束核对，最终佣金金额另行确认。",
+      "expectedOccurrences": [
+        {"token": "金金", "decision": "valid"},
+        {"token": "金金金", "decision": "error", "replacement": "金金"},
+        {"token": "结结", "decision": "error", "replacement": "结"},
+        {"token": "金金", "decision": "valid"}
+      ]
+    },
+    {
+      "id": "multisite_two_real_errors",
+      "origin": "synthetic_counterexample",
+      "kind": "body",
+      "text": "这件事情已经结结束，工程技术部部长确认整改已经结结束。",
+      "expectedOccurrences": [
+        {"token": "结结", "decision": "error", "replacement": "结"},
+        {"token": "部部", "decision": "valid"},
+        {"token": "结结", "decision": "error", "replacement": "结"}
+      ]
+    },
+    {
+      "id": "multisite_title",
+      "origin": "synthetic_context_variation",
+      "kind": "title",
+      "text": "关于佣金金额和总装装配费用的请示",
+      "expectedOccurrences": [
+        {"token": "金金", "decision": "valid"},
+        {"token": "装装", "decision": "valid"}
+      ]
+    },
+    {
+      "id": "multisite_table",
+      "origin": "synthetic_context_variation",
+      "kind": "table",
+      "header": "确认内容",
+      "row": 2,
+      "text": "综合合计由徐徐确认，实施总结结论随后提交",
+      "expectedOccurrences": [
+        {"token": "合合", "decision": "valid"},
+        {"token": "徐徐", "decision": "valid"},
+        {"token": "结结", "decision": "valid"}
+      ]
+    },
+    {
+      "id": "multisite_attachment_title",
+      "origin": "synthetic_context_variation",
+      "kind": "attachment",
+      "text": "佣金金额与总装装配说明.pdf",
+      "expectedOccurrences": [
+        {"token": "金金", "decision": "valid"},
+        {"token": "装装", "decision": "valid"}
+      ]
+    }
+  ]
+}

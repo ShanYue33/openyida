@@ -3,12 +3,21 @@
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const { isolatedToolEnvironment } = require('./helpers/tool-environment');
 
 const { detectEnvironment, detectLoginStatus } = require('../lib/core/env');
 
 // ── detectEnvironment ─────────────────────────────────────────────────
 
 describe('detectEnvironment', () => {
+  beforeEach(() => {
+    jest.replaceProperty(process, 'env', isolatedToolEnvironment());
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
   test('返回对象包含 activeToolName、activeProjectRoot、results 字段', () => {
     const result = detectEnvironment();
     expect(result).toHaveProperty('activeToolName');
@@ -46,12 +55,17 @@ describe('detectEnvironment', () => {
     }
   });
 
-  test('悟空工具的 workspaceRoot 指向 .real/workspace/project', () => {
-    const { results } = detectEnvironment();
+  test.each(['', 'project'])('悟空工具识别含项目配置的工作区布局 %j', (nested) => {
+    const workspace = path.join(os.tmpdir(), '.real', 'users', 'openyida-test-user', 'workspace');
+    const projectRoot = path.join(workspace, nested);
+    const existingPaths = new Set([path.join(os.homedir(), '.real'), projectRoot, path.join(projectRoot, 'config.json')]);
+    process.env.AGENT_WORK_ROOT = workspace;
+    jest.spyOn(fs, 'existsSync').mockImplementation((candidate) => existingPaths.has(candidate));
+
+    const { activeProjectRoot, results } = detectEnvironment();
     const wukong = results.find((item) => item.dirName === '.real');
-    if (wukong) {
-      expect(wukong.workspaceRoot).toContain(path.join('.real', 'workspace', 'project'));
-    }
+    expect(wukong).toMatchObject({ isActive: true, hasProject: true, workspaceRoot: projectRoot });
+    expect(activeProjectRoot).toBe(projectRoot);
   });
 
   test('非悟空工具的 workspaceRoot 指向当前工作目录下的 project', () => {

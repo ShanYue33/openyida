@@ -3,6 +3,7 @@
 const path = require('path');
 const os = require('os');
 const fs = require('fs');
+const { isolatedToolEnvironment } = require('./helpers/tool-environment');
 
 // 测试目标模块
 const {
@@ -205,26 +206,12 @@ describe('loadCookieData', () => {
 // ── detectActiveTool ──────────────────────────────────────────────────
 
 describe('detectActiveTool', () => {
-  const originalEnv = { ...process.env };
-
   beforeEach(() => {
-    // 清除所有 AI 工具环境变量，确保测试不受当前运行环境影响
-    delete process.env.CLAUDE_CODE;
-    delete process.env.OPENCODE;
-    delete process.env.QODER_IDE;
-    delete process.env.QODER_AGENT;
-    delete process.env.CURSOR_TRACE_ID;
-    delete process.env.AGENT_WORK_ROOT;
-    delete process.env.TERM_PROGRAM;
-    delete process.env.VSCODE_GIT_ASKPASS_NODE;
+    jest.replaceProperty(process, 'env', isolatedToolEnvironment());
   });
 
   afterEach(() => {
-    // 还原环境变量
-    Object.keys(process.env).forEach((key) => {
-      if (!(key in originalEnv)) {delete process.env[key];}
-    });
-    Object.assign(process.env, originalEnv);
+    jest.restoreAllMocks();
   });
 
   test('CLAUDE_CODE 环境变量时检测为 Claude Code', () => {
@@ -236,7 +223,6 @@ describe('detectActiveTool', () => {
   });
 
   test('OPENCODE 环境变量时检测为 OpenCode', () => {
-    delete process.env.CLAUDE_CODE;
     process.env.OPENCODE = '1';
     const result = detectActiveTool();
     expect(result.tool).toBe('opencode');
@@ -249,61 +235,30 @@ describe('detectActiveTool', () => {
     expect(result.tool).toBe('qoder');
   });
 
-  test('AGENT_WORK_ROOT 包含 .real 时检测为悟空', () => {
-    delete process.env.CLAUDE_CODE;
-    delete process.env.OPENCODE;
-    delete process.env.QODER_IDE;
-    delete process.env.CURSOR_TRACE_ID;
-    process.env.AGENT_WORK_ROOT = '/home/user/.real/workspace';
+  test('Codex 线程标识用于识别 Codex', () => {
+    process.env.CODEX_THREAD_ID = 'test-thread';
+    expect(detectActiveTool()).toMatchObject({ tool: 'codex', dirName: '.codex' });
+  });
+
+  test('悟空空工作区优先于继承的 Codex 标识，直接使用 AGENT_WORK_ROOT', () => {
+    const workspace = path.join(os.tmpdir(), '.real', 'users', 'openyida-test-user', 'workspace');
+    process.env.AGENT_WORK_ROOT = workspace;
+    process.env.CODEX_THREAD_ID = 'parent-thread';
+    jest.spyOn(fs, 'existsSync').mockReturnValue(false);
     const result = detectActiveTool();
     expect(result.tool).toBe('wukong');
-    expect(result.workspaceRoot).toContain('project');
+    expect(result.workspaceRoot).toBe(workspace);
   });
 
   test('TERM_PROGRAM=vscode 且有 .aone_copilot 目录时检测为 Aone Copilot', () => {
-    delete process.env.CLAUDE_CODE;
-    delete process.env.OPENCODE;
-    delete process.env.QODER_IDE;
-    delete process.env.QODER_AGENT;
-    delete process.env.CURSOR_TRACE_ID;
-    delete process.env.AGENT_WORK_ROOT;
     process.env.TERM_PROGRAM = 'vscode';
-
-    // 模拟 .aone_copilot 目录存在（CI 环境可能没有）
-    const originalExistsSync = fs.existsSync;
-    fs.existsSync = (p) => {
-      if (p.includes('.aone_copilot')) {return true;}
-      return originalExistsSync(p);
-    };
-
+    jest.spyOn(fs, 'existsSync').mockImplementation((candidate) => candidate === path.join(os.homedir(), '.aone_copilot'));
     const result = detectActiveTool();
     expect(result).not.toBeNull();
     expect(result.tool).toBe('aone-copilot');
-
-    // 恢复 fs.existsSync
-    fs.existsSync = originalExistsSync;
   });
 
   test('无任何 AI 工具环境变量时返回 null', () => {
-    delete process.env.CLAUDE_CODE;
-    delete process.env.OPENCODE;
-    delete process.env.QODER_IDE;
-    delete process.env.QODER_AGENT;
-    delete process.env.CURSOR_TRACE_ID;
-    delete process.env.AGENT_WORK_ROOT;
-    delete process.env.TERM_PROGRAM;
-
-    // 确保 .aone_copilot 目录不存在（避免干扰）
-    const originalExistsSync = fs.existsSync;
-    fs.existsSync = (p) => {
-      if (p.includes('.aone_copilot')) {return false;}
-      return originalExistsSync(p);
-    };
-
-    const result = detectActiveTool();
-    expect(result).toBeNull();
-
-    // 恢复 fs.existsSync
-    fs.existsSync = originalExistsSync;
+    expect(detectActiveTool()).toBeNull();
   });
 });
