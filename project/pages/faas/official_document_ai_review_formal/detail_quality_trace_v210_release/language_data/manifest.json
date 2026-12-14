@@ -1,0 +1,35 @@
+{
+  "purpose": "Candidate suggestions only, never error evidence or whitelist",
+  "sources": [
+    {
+      "package": "jieba",
+      "version": "0.42.1",
+      "url": "https://github.com/fxsjy/jieba",
+      "dictionarySha256": "7197c3211ddd98962b036cdf40324d1ea2bfaa12bd028e68faa70111a88e12a8"
+    },
+    {
+      "package": "pypinyin",
+      "version": "0.55.0",
+      "url": "https://github.com/mozillazg/python-pinyin"
+    }
+  ],
+  "filters": {
+    "wordLengths": [
+      2,
+      3,
+      4
+    ],
+    "minimumFrequency": 100,
+    "excludePosPrefixes": [
+      "nr",
+      "ns",
+      "nt",
+      "nz"
+    ]
+  },
+  "manualEntries": 0,
+  "characters": 20924,
+  "words": 25211,
+  "sha256": "ca31ca3d68baf1189ea4d18b51700820c1c07c0f039b151165f1545c640dabe5",
+  "bytes": 243059
+}
